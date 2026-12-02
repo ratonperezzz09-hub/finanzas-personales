@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  enableNetwork,
   getDoc,
   onSnapshot,
   query,
@@ -123,42 +124,90 @@ export function deriveUserDisplayName(user: User): string {
   return 'Usuario';
 }
 
+export function isTransientFirestoreConnectionError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err === 'string') {
+    return /client is offline|unavailable/i.test(err);
+  }
+  if (typeof err === 'object') {
+    const record = err as { code?: unknown; message?: unknown };
+    const code = typeof record.code === 'string' ? record.code : '';
+    const msg =
+      err instanceof Error
+        ? err.message
+        : typeof record.message === 'string'
+        ? record.message
+        : '';
+    return (
+      code === 'unavailable' ||
+      /client is offline|unavailable|network/i.test(msg)
+    );
+  }
+  return false;
+}
+
 export async function ensureUserProfile(user: User): Promise<UserProfileDoc> {
   const uid = sanitizeId(user.uid);
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
 
-  try {
-    const snap = await getDoc(userRef);
-    if (snap.exists()) {
-      const data = snap.data() as Partial<UserProfileDoc>;
-      return {
-        uid,
-        displayName: sanitizeStr(
-          data.displayName,
-          80,
-          deriveUserDisplayName(user)
-        ),
-        email: sanitizeStr(data.email, 160, user.email || 'usuario@correo.com'),
-        hasCompletedOnboarding: Boolean(data.hasCompletedOnboarding),
-        defaultMonthlyBudget: Number(data.defaultMonthlyBudget ?? 0),
-      };
+  let snap = null;
+  let lastGetError: unknown = null;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      snap = await getDoc(userRef);
+      lastGetError = null;
+      break;
+    } catch (error) {
+      lastGetError = error;
+      if (!isTransientFirestoreConnectionError(error) || attempt === 2) {
+        break;
+      }
+      try {
+        await enableNetwork(db);
+      } catch {
+        // Ignore enableNetwork error and retry after backoff
+      }
+      await new Promise((resolve) =>
+        setTimeout(resolve, attempt === 0 ? 700 : 1500)
+      );
     }
+  }
 
-    const initialProfile: UserProfileDoc = {
+  if (lastGetError !== null || !snap) {
+    handleFirestoreError(lastGetError, OperationType.GET, userPath);
+  }
+
+  if (snap.exists()) {
+    const data = snap.data() as Partial<UserProfileDoc>;
+    return {
       uid,
-      displayName: deriveUserDisplayName(user),
-      email: sanitizeStr(user.email, 160, 'usuario@correo.com'),
-      hasCompletedOnboarding: false,
-      defaultMonthlyBudget: 0,
+      displayName: sanitizeStr(
+        data.displayName,
+        80,
+        deriveUserDisplayName(user)
+      ),
+      email: sanitizeStr(data.email, 160, user.email || 'usuario@correo.com'),
+      hasCompletedOnboarding: Boolean(data.hasCompletedOnboarding),
+      defaultMonthlyBudget: Number(data.defaultMonthlyBudget ?? 0),
     };
+  }
 
+  const initialProfile: UserProfileDoc = {
+    uid,
+    displayName: deriveUserDisplayName(user),
+    email: sanitizeStr(user.email, 160, 'usuario@correo.com'),
+    hasCompletedOnboarding: false,
+    defaultMonthlyBudget: 0,
+  };
+
+  try {
     await setDoc(userRef, {
       ...initialProfile,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-
     return initialProfile;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);

@@ -11,10 +11,12 @@ import {
   LogOut,
   PiggyBank,
   Plus,
+  RotateCcw,
   Search,
   TrendingUp,
   User as UserIcon,
   Wallet,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -52,6 +54,7 @@ import {
   deriveUserDisplayName,
   EMPTY_MONTH_TEMPLATES,
   ensureUserProfile,
+  isTransientFirestoreConnectionError,
   mapStoredInvestments,
   persistInvestment,
   persistMonthlyBudget,
@@ -97,6 +100,8 @@ export default function App() {
     StoredInvestmentDoc[]
   >([]);
   const [dataReady, setDataReady] = useState(false);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [retrySeed, setRetrySeed] = useState(0);
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
   const [selectedMonthId, setSelectedMonthId] = useState<string>(
@@ -155,6 +160,7 @@ export default function App() {
         setStoredInvestments([]);
         setPendingMonthPromptId(null);
         setDataReady(false);
+        setConnectionError(null);
         setUserNameOverride(null);
         setAssistantMessages([]);
         setActiveScreen('dashboard');
@@ -172,6 +178,7 @@ export default function App() {
       setAuthUser(user);
       setAuthReady(true);
       setDataReady(false);
+      setConnectionError(null);
 
       if (lastUidRef.current !== user.uid) {
         lastUidRef.current = user.uid;
@@ -240,27 +247,50 @@ export default function App() {
             }
           );
         } catch (err) {
-          setFatalError(
-            err instanceof Error ? err : new Error(String(err))
-          );
+          if (isTransientFirestoreConnectionError(err)) {
+            setConnectionError(
+              'No pudimos establecer conexión con la base de datos en este momento. Verifica tu conexión a internet e intenta nuevamente.'
+            );
+          } else {
+            setFatalError(
+              err instanceof Error ? err : new Error(String(err))
+            );
+          }
         }
       } catch (err) {
         if (!isCancelled) {
-          setFatalError(
-            err instanceof Error ? err : new Error(String(err))
-          );
+          if (isTransientFirestoreConnectionError(err)) {
+            setConnectionError(
+              'No pudimos conectar con el servidor de datos (el navegador reporta conexión inestable o sin red). Haz clic en reintentar cuando tengas conexión.'
+            );
+          } else {
+            setFatalError(
+              err instanceof Error ? err : new Error(String(err))
+            );
+          }
         }
       }
     });
 
+    const handleOnline = () => {
+      setConnectionError((prev) => {
+        if (prev) {
+          setRetrySeed((s) => s + 1);
+        }
+        return prev;
+      });
+    };
+    window.addEventListener('online', handleOnline);
+
     return () => {
       isCancelled = true;
+      window.removeEventListener('online', handleOnline);
       unsubAuth();
       if (unsubData) {
         unsubData();
       }
     };
-  }, []);
+  }, [retrySeed]);
 
   const datasets = useMemo<MonthlyBudgetDataset[]>(() => {
     const baseBudget = userProfile?.defaultMonthlyBudget ?? 0;
@@ -708,7 +738,46 @@ export default function App() {
     );
   }
 
-  // Gate 3: Loading user's isolated Firestore data
+  // Gate 3: Recoverable connection error or loading user's isolated Firestore data
+  if (connectionError) {
+    return (
+      <div className="min-h-screen bg-[#F3F6FB] text-[#0B1739] flex flex-col items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200/80 p-8 shadow-sm text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+            <WifiOff className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-lg font-display font-bold text-[#0B1739]">
+            Sin conexión con la base de datos
+          </h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            {connectionError}
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setConnectionError(null);
+                setRetrySeed((s) => s + 1);
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-[#5B3DF5] hover:bg-[#492CE0] text-white text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              <span>Reintentar conexión</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-white border border-slate-200 text-slate-700 hover:text-[#0B1739] text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+              <span>Cerrar sesión</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!dataReady || !userProfile) {
     return (
       <div className="min-h-screen bg-[#F3F6FB] text-[#0B1739] flex flex-col items-center justify-center p-6">
