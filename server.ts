@@ -50,7 +50,7 @@ const registerExpenseDeclaration: FunctionDeclaration = {
       category: {
         type: Type.STRING,
         description:
-          'Categoría del gasto. Debe ser exactamente una de: "Alimentación", "Transporte", "Servicios públicos", "Ropa y compras personales", "Entretenimiento y ocio".',
+          'Categoría del gasto. Debe ser exactamente una de: "Alimentación", "Mercado y despensa", "Aseo y limpieza del hogar", "Servicios públicos", "Hogar y mantenimiento", "Salud y farmacia", "Educación y útiles", "Transporte", "Ropa y compras personales", "Entretenimiento y ocio", "Mascotas".',
       },
     },
     required: ['amount', 'date', 'description', 'category'],
@@ -87,7 +87,7 @@ const updateExpenseDeclaration: FunctionDeclaration = {
       category: {
         type: Type.STRING,
         description:
-          'Nueva categoría del gasto. Debe ser exactamente una de: "Alimentación", "Transporte", "Servicios públicos", "Ropa y compras personales", "Entretenimiento y ocio" (inclúyela solo si se modifica).',
+          'Nueva categoría del gasto. Debe ser exactamente una de: "Alimentación", "Mercado y despensa", "Aseo y limpieza del hogar", "Servicios públicos", "Hogar y mantenimiento", "Salud y farmacia", "Educación y útiles", "Transporte", "Ropa y compras personales", "Entretenimiento y ocio", "Mascotas" (inclúyela solo si se modifica).',
       },
       notes: {
         type: Type.STRING,
@@ -249,8 +249,8 @@ function buildSystemInstruction(ctx: BudgetContextPayload): string {
     typeof ctx.userName === 'string' && ctx.userName.trim().length > 0
       ? ctx.userName.trim()
       : 'Usuario';
-  const todayIso = ctx.currentDateIso || '2026-11-17';
-  const monthLabel = ctx.monthLabel || 'Noviembre';
+  const todayIso = ctx.currentDateIso || '2026-12-02';
+  const monthLabel = ctx.monthLabel || 'Diciembre';
   const year = ctx.year || 2026;
   const budget = ctx.effectiveBudget ?? 2500000;
   const spent = ctx.totalSpent ?? 0;
@@ -281,7 +281,7 @@ function buildSystemInstruction(ctx: BudgetContextPayload): string {
       spent
     )} (${count} gastos), Saldo disponible = ${formatCopServer(available)}.`,
     'Reglas de uso de herramientas:',
-    '- Cuando el usuario indique que gastó o pagó dinero (por ejemplo: "Gasté 500 en comida hoy" o "Pagué 18.000 de taxi"), llama inmediatamente a la función registerExpense con los parámetros exactos: amount (número), date (YYYY-MM-DD), description (string) y category (una de: "Alimentación", "Transporte", "Servicios públicos", "Ropa y compras personales", "Entretenimiento y ocio").',
+    '- Cuando el usuario indique que gastó o pagó dinero (por ejemplo: "Gasté 500 en comida hoy" o "Pagué 18.000 de taxi"), llama inmediatamente a la función registerExpense con los parámetros exactos: amount (número), date (YYYY-MM-DD), description (string) y category (una de: "Alimentación", "Mercado y despensa", "Aseo y limpieza del hogar", "Servicios públicos", "Hogar y mantenimiento", "Salud y farmacia", "Educación y útiles", "Transporte", "Ropa y compras personales", "Entretenimiento y ocio", "Mascotas").',
     '- Si el usuario pregunta cuánto le queda disponible o pide consejo sobre su presupuesto, responde con base en los montos reales entregados arriba.',
     '- Después de invocar registerExpense (o junto con la llamada), confirma brevemente los datos registrados (monto, descripción, categoría y fecha).',
     'Extensiones multimodales y reglas adicionales:',
@@ -362,7 +362,7 @@ async function startServer() {
       typeof ctx.userName === 'string' && ctx.userName.trim().length > 0
         ? ctx.userName.trim()
         : 'Usuario';
-    const todayIso = ctx.currentDateIso || '2026-11-17';
+    const todayIso = ctx.currentDateIso || '2026-12-02';
     const available =
       typeof ctx.availableBalance === 'number'
         ? ctx.availableBalance

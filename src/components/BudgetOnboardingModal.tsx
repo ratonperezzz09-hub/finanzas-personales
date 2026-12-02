@@ -10,7 +10,7 @@ interface BudgetOnboardingModalProps {
   onSignOut: () => void;
 }
 
-const PRESET_BUDGETS = [1500000, 2500000, 3500000, 5000000];
+const PRESET_BUDGETS = [0, 1500000, 2500000, 3500000, 5000000];
 
 export function BudgetOnboardingModal({
   userName,
@@ -22,7 +22,8 @@ export function BudgetOnboardingModal({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const numericAmount = parseInt(rawDigits || '0', 10) || 0;
+  const hasDigits = rawDigits.trim().length > 0;
+  const numericAmount = hasDigits ? parseInt(rawDigits, 10) || 0 : 0;
 
   const handleAmountChange = (value: string) => {
     const digitsOnly = value.replace(/\D/g, '').slice(0, 10);
@@ -34,9 +35,9 @@ export function BudgetOnboardingModal({
     e.preventDefault();
     if (isSaving) return;
 
-    if (numericAmount <= 0) {
+    if (!hasDigits || numericAmount < 0) {
       setErrorMsg(
-        'Ingresa un presupuesto mensual mayor a $0 COP para comenzar.'
+        'Ingresa un valor válido (puede ser $0 COP si no tienes ingresos fijos este mes).'
       );
       return;
     }
@@ -86,7 +87,7 @@ export function BudgetOnboardingModal({
           <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
             Tu cuenta (<span className="text-white font-medium">{userEmail}</span>)
             comienza desde cero. Antes de entrar al dashboard, cuéntanos cuál es
-            tu presupuesto mensual.
+            tu ingreso o presupuesto mensual (puedes poner $0 si aún no tienes).
           </p>
         </div>
 
@@ -97,7 +98,7 @@ export function BudgetOnboardingModal({
               htmlFor="initial-budget-input"
               className="block text-sm font-semibold text-[#0B1739] mb-2"
             >
-              ¿Cuál es tu presupuesto mensual en COP?
+              ¿Cuál es tu ingreso o presupuesto mensual en COP?
             </label>
 
             <div className="relative">
@@ -109,10 +110,10 @@ export function BudgetOnboardingModal({
                 id="initial-budget-input"
                 type="text"
                 inputMode="numeric"
-                value={numericAmount > 0 ? `$${formatNumberDots(numericAmount)}` : ''}
+                value={hasDigits ? `$${formatNumberDots(numericAmount)}` : ''}
                 onChange={(e) => handleAmountChange(e.target.value)}
                 disabled={isSaving}
-                placeholder="$2.500.000"
+                placeholder="$0 o $2.500.000"
                 className="w-full pl-12 pr-16 py-3.5 text-xl font-display font-bold tabular-cop bg-slate-50 border border-slate-200 rounded-2xl text-[#0B1739] placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#5B3DF5]/20 focus:border-[#5B3DF5]"
               />
               <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
@@ -123,7 +124,7 @@ export function BudgetOnboardingModal({
             {/* Quick Presets */}
             <div className="mt-3 flex flex-wrap gap-2">
               {PRESET_BUDGETS.map((preset) => {
-                const isSelected = numericAmount === preset;
+                const isSelected = hasDigits && numericAmount === preset;
                 return (
                   <button
                     key={preset}
@@ -139,7 +140,7 @@ export function BudgetOnboardingModal({
                         : 'bg-slate-100 hover:bg-[#5B3DF5]/10 text-slate-700 hover:text-[#5B3DF5]'
                     }`}
                   >
-                    {formatCOP(preset)}
+                    {preset === 0 ? '$0 (Sin ingreso)' : formatCOP(preset)}
                   </button>
                 );
               })}
@@ -161,7 +162,7 @@ export function BudgetOnboardingModal({
 
           <button
             type="submit"
-            disabled={isSaving || numericAmount <= 0}
+            disabled={isSaving || !hasDigits || numericAmount < 0}
             className="w-full h-12 rounded-full bg-[#5B3DF5] hover:bg-[#492CE0] text-white text-sm font-semibold shadow-sm hover:shadow transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <span>

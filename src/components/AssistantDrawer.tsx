@@ -112,7 +112,47 @@ function normalizeExpenseCategory(rawCategory: unknown): ExpenseCategory {
   }
 
   if (
-    /comida|almuerzo|desayuno|cena|mercado|restaurante|caf[eé]|aliment/i.test(
+    /despensa|supermercado|mercado|fruver|verdura|fruta|carne|pollo|abarrote|v[ií]vere/i.test(
+      normalized
+    )
+  ) {
+    return 'Mercado y despensa';
+  }
+  if (
+    /aseo|limpieza|detergente|jab[oó]n|cloro|desinfectante|escoba|trapeador|lavander[ií]a/i.test(
+      normalized
+    )
+  ) {
+    return 'Aseo y limpieza del hogar';
+  }
+  if (
+    /salud|farmacia|droguer[ií]a|medicina|medicamento|m[eé]dic|doctor|consulta|odont/i.test(
+      normalized
+    )
+  ) {
+    return 'Salud y farmacia';
+  }
+  if (
+    /educaci[oó]n|colegio|escuela|universidad|matr[ií]cula|pensi[oó]n|[uú]til|cuaderno|libro/i.test(
+      normalized
+    )
+  ) {
+    return 'Educación y útiles';
+  }
+  if (
+    /hogar|mantenimiento|reparaci[oó]n|ferreter[ií]a|plomer|electrodom[eé]stico|arriendo|administraci[oó]n/i.test(
+      normalized
+    )
+  ) {
+    return 'Hogar y mantenimiento';
+  }
+  if (
+    /mascota|perro|gato|veterinari|concentrado|arena|cuido/i.test(normalized)
+  ) {
+    return 'Mascotas';
+  }
+  if (
+    /comida|almuerzo|desayuno|cena|restaurante|caf[eé]|aliment|panader[ií]a/i.test(
       normalized
     )
   ) {
@@ -124,7 +164,7 @@ function normalizeExpenseCategory(rawCategory: unknown): ExpenseCategory {
   if (/luz|agua|gas|internet|telefon|servicio|factura/i.test(normalized)) {
     return 'Servicios públicos';
   }
-  if (/ropa|camisa|zapato|farmacia|compra|personal/i.test(normalized)) {
+  if (/ropa|camisa|zapato|compra|personal|belleza|peluquer/i.test(normalized)) {
     return 'Ropa y compras personales';
   }
   if (/cine|ocio|entretenimiento|juego|teatro|concierto|salida/i.test(normalized)) {

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   CATEGORY_LIST,
+  CATEGORY_META,
   formatCOP,
   type ExpenseCategory,
   type ExpenseRecord,
@@ -31,14 +32,6 @@ interface MovementsScreenProps {
   onGoToRegisterIncome: () => void;
   onGoToEmptyDetail: () => void;
 }
-
-const EXPENSE_BADGE_STYLES: Record<ExpenseCategory, string> = {
-  'Alimentación': 'bg-amber-100/90 text-amber-800',
-  'Transporte': 'bg-sky-100/90 text-sky-800',
-  'Servicios públicos': 'bg-emerald-100/90 text-emerald-800',
-  'Ropa y compras personales': 'bg-indigo-100/90 text-indigo-800',
-  'Entretenimiento y ocio': 'bg-rose-100/90 text-rose-700',
-};
 
 export function MovementsScreen({
   monthLabel,
@@ -308,7 +301,9 @@ export function MovementsScreen({
                                     className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
                                       isIncome
                                         ? 'bg-emerald-100 text-emerald-800'
-                                        : EXPENSE_BADGE_STYLES[movement.category]
+                                        : CATEGORY_META[movement.category]
+                                            ?.badgeClass ??
+                                          'bg-slate-100 text-slate-700'
                                     }`}
                                   >
                                     {isIncome

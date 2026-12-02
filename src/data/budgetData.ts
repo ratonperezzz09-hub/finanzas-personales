@@ -1,9 +1,15 @@
 export type ExpenseCategory =
   | 'Alimentación'
-  | 'Transporte'
+  | 'Mercado y despensa'
+  | 'Aseo y limpieza del hogar'
   | 'Servicios públicos'
+  | 'Hogar y mantenimiento'
+  | 'Salud y farmacia'
+  | 'Educación y útiles'
+  | 'Transporte'
   | 'Ropa y compras personales'
-  | 'Entretenimiento y ocio';
+  | 'Entretenimiento y ocio'
+  | 'Mascotas';
 
 export type IncomeCategory =
   | 'Salario'
@@ -22,6 +28,32 @@ export type PaymentMethod =
   | 'Daviplata'
   | 'Tarjeta'
   | 'Otro';
+
+export type InvestmentType =
+  | 'Ahorro programado'
+  | 'CDT'
+  | 'Fondo de inversión'
+  | 'Fiducuenta'
+  | 'Bolsillo / Alcancía'
+  | 'Otro';
+
+export type InvestmentStatus = 'Activa' | 'Finalizada' | 'Retirada';
+
+export interface InvestmentRecord {
+  id: string;
+  monthId: string;
+  name: string;
+  type: InvestmentType;
+  investedAmount: number;
+  expectedReturnAmount: number;
+  annualRatePct?: number;
+  startDate: string;
+  returnDate: string;
+  status: InvestmentStatus;
+  institution?: string;
+  notes?: string;
+  createdAtMs: number;
+}
 
 export interface ExpenseRecord {
   id: string;
@@ -64,6 +96,7 @@ export interface MonthlyBudgetDataset {
   totalDays: number;
   currentDay: number;
   monthlyBudget: number;
+  budgetConfirmed?: boolean;
   expenses: ExpenseRecord[];
   incomes: IncomeRecord[];
 }
@@ -75,14 +108,21 @@ export interface CategoryMeta {
   iconBgClass: string;
   iconTextClass: string;
   barColorClass: string;
+  badgeClass: string;
 }
 
 export const CATEGORY_LIST: ExpenseCategory[] = [
   'Alimentación',
-  'Transporte',
+  'Mercado y despensa',
+  'Aseo y limpieza del hogar',
   'Servicios públicos',
+  'Hogar y mantenimiento',
+  'Salud y farmacia',
+  'Educación y útiles',
+  'Transporte',
   'Ropa y compras personales',
   'Entretenimiento y ocio',
+  'Mascotas',
 ];
 
 export const INCOME_CATEGORIES: IncomeCategory[] = [
@@ -105,6 +145,21 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   'Otro',
 ];
 
+export const INVESTMENT_TYPES: InvestmentType[] = [
+  'Ahorro programado',
+  'CDT',
+  'Fondo de inversión',
+  'Fiducuenta',
+  'Bolsillo / Alcancía',
+  'Otro',
+];
+
+export const INVESTMENT_STATUSES: InvestmentStatus[] = [
+  'Activa',
+  'Finalizada',
+  'Retirada',
+];
+
 export const CATEGORY_META: Record<ExpenseCategory, CategoryMeta> = {
   'Alimentación': {
     label: 'Alimentación',
@@ -113,14 +168,25 @@ export const CATEGORY_META: Record<ExpenseCategory, CategoryMeta> = {
     iconBgClass: 'bg-amber-50',
     iconTextClass: 'text-amber-700',
     barColorClass: 'bg-amber-500',
+    badgeClass: 'bg-amber-100/90 text-amber-800',
   },
-  'Transporte': {
-    label: 'Transporte',
-    shortLabel: 'Transporte',
-    accentColor: '#2563EB',
-    iconBgClass: 'bg-blue-50',
-    iconTextClass: 'text-blue-700',
-    barColorClass: 'bg-blue-600',
+  'Mercado y despensa': {
+    label: 'Mercado y despensa',
+    shortLabel: 'Mercado',
+    accentColor: '#65A30D',
+    iconBgClass: 'bg-lime-50',
+    iconTextClass: 'text-lime-700',
+    barColorClass: 'bg-lime-600',
+    badgeClass: 'bg-lime-100/90 text-lime-800',
+  },
+  'Aseo y limpieza del hogar': {
+    label: 'Aseo y limpieza del hogar',
+    shortLabel: 'Aseo hogar',
+    accentColor: '#06B6D4',
+    iconBgClass: 'bg-cyan-50',
+    iconTextClass: 'text-cyan-700',
+    barColorClass: 'bg-cyan-600',
+    badgeClass: 'bg-cyan-100/90 text-cyan-800',
   },
   'Servicios públicos': {
     label: 'Servicios públicos',
@@ -129,6 +195,43 @@ export const CATEGORY_META: Record<ExpenseCategory, CategoryMeta> = {
     iconBgClass: 'bg-teal-50',
     iconTextClass: 'text-teal-700',
     barColorClass: 'bg-teal-600',
+    badgeClass: 'bg-emerald-100/90 text-emerald-800',
+  },
+  'Hogar y mantenimiento': {
+    label: 'Hogar y mantenimiento',
+    shortLabel: 'Hogar',
+    accentColor: '#EA580C',
+    iconBgClass: 'bg-orange-50',
+    iconTextClass: 'text-orange-700',
+    barColorClass: 'bg-orange-600',
+    badgeClass: 'bg-orange-100/90 text-orange-800',
+  },
+  'Salud y farmacia': {
+    label: 'Salud y farmacia',
+    shortLabel: 'Salud',
+    accentColor: '#DC2626',
+    iconBgClass: 'bg-red-50',
+    iconTextClass: 'text-red-700',
+    barColorClass: 'bg-red-600',
+    badgeClass: 'bg-red-100/90 text-red-800',
+  },
+  'Educación y útiles': {
+    label: 'Educación y útiles',
+    shortLabel: 'Educación',
+    accentColor: '#7C3AED',
+    iconBgClass: 'bg-violet-50',
+    iconTextClass: 'text-violet-700',
+    barColorClass: 'bg-violet-600',
+    badgeClass: 'bg-violet-100/90 text-violet-800',
+  },
+  'Transporte': {
+    label: 'Transporte',
+    shortLabel: 'Transporte',
+    accentColor: '#2563EB',
+    iconBgClass: 'bg-blue-50',
+    iconTextClass: 'text-blue-700',
+    barColorClass: 'bg-blue-600',
+    badgeClass: 'bg-sky-100/90 text-sky-800',
   },
   'Ropa y compras personales': {
     label: 'Ropa y compras personales',
@@ -137,6 +240,7 @@ export const CATEGORY_META: Record<ExpenseCategory, CategoryMeta> = {
     iconBgClass: 'bg-indigo-50',
     iconTextClass: 'text-indigo-700',
     barColorClass: 'bg-indigo-600',
+    badgeClass: 'bg-indigo-100/90 text-indigo-800',
   },
   'Entretenimiento y ocio': {
     label: 'Entretenimiento y ocio',
@@ -145,6 +249,16 @@ export const CATEGORY_META: Record<ExpenseCategory, CategoryMeta> = {
     iconBgClass: 'bg-rose-50',
     iconTextClass: 'text-rose-700',
     barColorClass: 'bg-rose-600',
+    badgeClass: 'bg-rose-100/90 text-rose-700',
+  },
+  'Mascotas': {
+    label: 'Mascotas',
+    shortLabel: 'Mascotas',
+    accentColor: '#B45309',
+    iconBgClass: 'bg-yellow-50',
+    iconTextClass: 'text-yellow-800',
+    barColorClass: 'bg-yellow-600',
+    badgeClass: 'bg-yellow-100/90 text-yellow-800',
   },
 };
 
@@ -233,9 +347,9 @@ export function formatIsoDateLabels(isoDate: string): {
 } {
   const [yStr, mStr, dStr] = isoDate.split('-');
   const year = parseInt(yStr ?? '2026', 10);
-  const monthIdx = Math.max(0, Math.min(11, parseInt(mStr ?? '11', 10) - 1));
+  const monthIdx = Math.max(0, Math.min(11, parseInt(mStr ?? '12', 10) - 1));
   const day = parseInt(dStr ?? '1', 10);
-  const monthName = MONTHS_ES[monthIdx] ?? 'noviembre';
+  const monthName = MONTHS_ES[monthIdx] ?? 'diciembre';
   const shortMonth = monthName.slice(0, 3);
   const dateObj = new Date(year, monthIdx, day);
   const weekday = WEEKDAYS_ES[dateObj.getDay()] ?? 'Día';
@@ -251,11 +365,21 @@ export function formatIsoDateLabels(isoDate: string): {
 
 export const MONTHLY_DATASETS: MonthlyBudgetDataset[] = [
   {
+    id: '2026-12',
+    monthLabel: 'Diciembre',
+    year: 2026,
+    totalDays: 31,
+    currentDay: 2,
+    monthlyBudget: 2500000,
+    incomes: [],
+    expenses: [],
+  },
+  {
     id: '2026-11',
     monthLabel: 'Noviembre',
     year: 2026,
     totalDays: 30,
-    currentDay: 17,
+    currentDay: 30,
     monthlyBudget: 2500000,
     incomes: [],
     expenses: [],

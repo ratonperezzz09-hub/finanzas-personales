@@ -20,9 +20,15 @@ export function BalanceCard({
 }: BalanceCardProps) {
   const availableBalance = monthlyBudget - totalSpent;
   const isNegativeBalance = availableBalance < 0;
-  const spentPct = monthlyBudget > 0 ? (totalSpent / monthlyBudget) * 100 : 0;
+  const spentPct =
+    monthlyBudget > 0
+      ? (totalSpent / monthlyBudget) * 100
+      : totalSpent > 0
+      ? 100
+      : 0;
   const clampedBarPct = Math.min(100, Math.max(0, spentPct));
-  const availablePct = Math.max(0, 100 - spentPct);
+  const availablePct =
+    monthlyBudget > 0 ? Math.max(0, 100 - spentPct) : 0;
   const remainingDays = Math.max(0, totalDays - currentDay);
   const dailyAllowance =
     remainingDays > 0 && availableBalance > 0

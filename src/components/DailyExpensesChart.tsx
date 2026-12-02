@@ -113,7 +113,12 @@ export function DailyExpensesChart({
   const focusedPoint =
     dailyPoints.find((d) => d.day === focusedDayNum) ?? dailyPoints[0];
 
-  const spentPct = monthlyBudget > 0 ? (totalSpent / monthlyBudget) * 100 : 0;
+  const spentPct =
+    monthlyBudget > 0
+      ? (totalSpent / monthlyBudget) * 100
+      : totalSpent > 0
+      ? 100
+      : 0;
 
   // SVG layout
   const svgWidth = 640;

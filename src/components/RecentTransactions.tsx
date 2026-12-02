@@ -1,7 +1,7 @@
 import { ArrowRight, Pencil, Trash2 } from 'lucide-react';
 import {
+  CATEGORY_META,
   formatCOP,
-  type ExpenseCategory,
   type ExpenseRecord,
   type MovementRecord,
 } from '../data/budgetData';
@@ -17,14 +17,6 @@ interface RecentTransactionsProps {
   onViewAllMovements: () => void;
   searchQuery: string;
 }
-
-const EXPENSE_BADGE_STYLES: Record<ExpenseCategory, string> = {
-  'Alimentación': 'bg-amber-100/90 text-amber-800',
-  'Transporte': 'bg-sky-100/90 text-sky-800',
-  'Servicios públicos': 'bg-emerald-100/90 text-emerald-800',
-  'Ropa y compras personales': 'bg-indigo-100/90 text-indigo-800',
-  'Entretenimiento y ocio': 'bg-rose-100/90 text-rose-700',
-};
 
 export function RecentTransactions({
   movements,
@@ -184,7 +176,8 @@ export function RecentTransactions({
                             className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
                               isIncome
                                 ? 'bg-emerald-100 text-emerald-800'
-                                : EXPENSE_BADGE_STYLES[movement.category]
+                                : CATEGORY_META[movement.category]?.badgeClass ??
+                                  'bg-slate-100 text-slate-700'
                             }`}
                           >
                             {isIncome

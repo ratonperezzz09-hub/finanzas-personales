@@ -35,7 +35,11 @@ export function TopKpiRow({
   const availableBalance = effectiveBudget - totalSpent;
   const isNegativeBalance = availableBalance < 0;
   const spentPct =
-    effectiveBudget > 0 ? (totalSpent / effectiveBudget) * 100 : 0;
+    effectiveBudget > 0
+      ? (totalSpent / effectiveBudget) * 100
+      : totalSpent > 0
+      ? 100
+      : 0;
 
   const startEditing = () => {
     setBudgetDraft(
@@ -64,9 +68,13 @@ export function TopKpiRow({
 
   const commitBudget = () => {
     const digitsOnly = budgetDraft.replace(/[^\d]/g, '');
-    const parsed = digitsOnly ? parseInt(digitsOnly, 10) : 0;
-    if (!parsed || parsed <= 0) {
-      setBudgetError('Ingresa un monto mayor a $0');
+    if (digitsOnly.length === 0) {
+      setBudgetError('Ingresa un monto válido (puede ser $0)');
+      return;
+    }
+    const parsed = parseInt(digitsOnly, 10);
+    if (Number.isNaN(parsed) || parsed < 0) {
+      setBudgetError('Ingresa un monto válido');
       return;
     }
     onUpdateBudget(parsed);

@@ -15,6 +15,9 @@ import {
 import type {
   ExpenseRecord,
   IncomeRecord,
+  InvestmentRecord,
+  InvestmentStatus,
+  InvestmentType,
   MonthlyBudgetDataset,
   MovementRecord,
 } from '../data/budgetData';
@@ -36,6 +39,7 @@ export interface MonthlyBudgetDoc {
   totalDays: number;
   currentDay: number;
   monthlyBudget: number;
+  budgetConfirmed?: boolean;
 }
 
 export interface StoredMovementDoc {
@@ -56,6 +60,23 @@ export interface StoredMovementDoc {
   paymentMethod?: string;
 }
 
+export interface StoredInvestmentDoc {
+  uid: string;
+  id: string;
+  monthId: string;
+  name: string;
+  type: InvestmentType;
+  investedAmount: number;
+  expectedReturnAmount: number;
+  annualRatePct?: number;
+  startDate: string;
+  returnDate: string;
+  status: InvestmentStatus;
+  institution?: string;
+  notes?: string;
+  createdAtMs: number;
+}
+
 export interface MonthTemplate {
   id: string;
   monthLabel: string;
@@ -65,20 +86,18 @@ export interface MonthTemplate {
 }
 
 export const EMPTY_MONTH_TEMPLATES: MonthTemplate[] = [
-  {
-    id: '2026-11',
-    monthLabel: 'Noviembre',
-    year: 2026,
-    totalDays: 30,
-    currentDay: 17,
-  },
-  {
-    id: '2026-10',
-    monthLabel: 'Octubre',
-    year: 2026,
-    totalDays: 31,
-    currentDay: 31,
-  },
+  { id: '2026-12', monthLabel: 'Diciembre', year: 2026, totalDays: 31, currentDay: 2 },
+  { id: '2026-11', monthLabel: 'Noviembre', year: 2026, totalDays: 30, currentDay: 30 },
+  { id: '2026-10', monthLabel: 'Octubre', year: 2026, totalDays: 31, currentDay: 31 },
+  { id: '2026-09', monthLabel: 'Septiembre', year: 2026, totalDays: 30, currentDay: 30 },
+  { id: '2026-08', monthLabel: 'Agosto', year: 2026, totalDays: 31, currentDay: 31 },
+  { id: '2026-07', monthLabel: 'Julio', year: 2026, totalDays: 31, currentDay: 31 },
+  { id: '2026-06', monthLabel: 'Junio', year: 2026, totalDays: 30, currentDay: 30 },
+  { id: '2026-05', monthLabel: 'Mayo', year: 2026, totalDays: 31, currentDay: 31 },
+  { id: '2026-04', monthLabel: 'Abril', year: 2026, totalDays: 30, currentDay: 30 },
+  { id: '2026-03', monthLabel: 'Marzo', year: 2026, totalDays: 31, currentDay: 31 },
+  { id: '2026-02', monthLabel: 'Febrero', year: 2026, totalDays: 28, currentDay: 28 },
+  { id: '2026-01', monthLabel: 'Enero', year: 2026, totalDays: 31, currentDay: 31 },
 ];
 
 function sanitizeStr(value: unknown, maxLen: number, fallback = ''): string {
@@ -150,10 +169,11 @@ export async function completeUserOnboarding(
   uid: string,
   displayName: string,
   email: string,
-  initialBudget: number
+  initialBudget: number,
+  initialMonthId = EMPTY_MONTH_TEMPLATES[0].id
 ): Promise<void> {
   const safeUid = sanitizeId(uid);
-  const safeBudget = Math.max(1, Math.min(1000000000, Math.round(initialBudget)));
+  const safeBudget = Math.max(0, Math.min(1000000000, Math.round(initialBudget)));
   const userPath = `users/${safeUid}`;
   const userRef = doc(db, 'users', safeUid);
 
@@ -181,32 +201,35 @@ export async function completeUserOnboarding(
     handleFirestoreError(error, OperationType.UPDATE, userPath);
   }
 
-  for (const tpl of EMPTY_MONTH_TEMPLATES) {
-    const monthPath = `users/${safeUid}/months/${tpl.id}`;
-    const monthRef = doc(db, 'users', safeUid, 'months', tpl.id);
-    try {
-      const existingSnap = await getDoc(monthRef);
-      if (existingSnap.exists()) {
-        await updateDoc(monthRef, {
-          monthlyBudget: safeBudget,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(monthRef, {
-          uid: safeUid,
-          id: tpl.id,
-          monthLabel: tpl.monthLabel,
-          year: tpl.year,
-          totalDays: tpl.totalDays,
-          currentDay: tpl.currentDay,
-          monthlyBudget: safeBudget,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, monthPath);
+  const tpl =
+    EMPTY_MONTH_TEMPLATES.find((m) => m.id === initialMonthId) ??
+    EMPTY_MONTH_TEMPLATES[0];
+  const monthPath = `users/${safeUid}/months/${tpl.id}`;
+  const monthRef = doc(db, 'users', safeUid, 'months', tpl.id);
+  try {
+    const existingSnap = await getDoc(monthRef);
+    if (existingSnap.exists()) {
+      await updateDoc(monthRef, {
+        monthlyBudget: safeBudget,
+        budgetConfirmed: true,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(monthRef, {
+        uid: safeUid,
+        id: tpl.id,
+        monthLabel: tpl.monthLabel,
+        year: tpl.year,
+        totalDays: tpl.totalDays,
+        currentDay: tpl.currentDay,
+        monthlyBudget: safeBudget,
+        budgetConfirmed: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
     }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, monthPath);
   }
 }
 
@@ -214,7 +237,8 @@ export function subscribeToUserBudgetData(
   uid: string,
   onProfile: (profile: UserProfileDoc | null) => void,
   onMonths: (months: Record<string, MonthlyBudgetDoc>) => void,
-  onMovements: (movements: StoredMovementDoc[]) => void
+  onMovements: (movements: StoredMovementDoc[]) => void,
+  onInvestments: (investments: StoredInvestmentDoc[]) => void
 ): Unsubscribe {
   const safeUid = sanitizeId(uid);
 
@@ -279,10 +303,30 @@ export function subscribeToUserBudgetData(
     }
   );
 
+  const investmentsPath = `users/${safeUid}/investments`;
+  const investmentsQuery = query(
+    collection(db, 'users', safeUid, 'investments'),
+    where('uid', '==', safeUid)
+  );
+  const unsubInvestments = onSnapshot(
+    investmentsQuery,
+    (snapshot) => {
+      const items: StoredInvestmentDoc[] = [];
+      snapshot.forEach((docSnap) => {
+        items.push(docSnap.data() as StoredInvestmentDoc);
+      });
+      onInvestments(items);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, investmentsPath);
+    }
+  );
+
   return () => {
     unsubProfile();
     unsubMonths();
     unsubMovements();
+    unsubInvestments();
   };
 }
 
@@ -308,6 +352,7 @@ export async function persistMonthlyBudget(
       await updateDoc(monthRef, {
         monthlyBudget: safeBudget,
         currentDay: safeDay,
+        budgetConfirmed: true,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -319,6 +364,7 @@ export async function persistMonthlyBudget(
         totalDays: dataset.totalDays,
         currentDay: safeDay,
         monthlyBudget: safeBudget,
+        budgetConfirmed: true,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -432,12 +478,157 @@ export async function deleteMovementDoc(
   }
 }
 
+export async function persistInvestment(
+  uid: string,
+  investment: InvestmentRecord
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeInvId = sanitizeId(investment.id);
+  const safeMonthId = sanitizeId(investment.monthId);
+  const invPath = `users/${safeUid}/investments/${safeInvId}`;
+  const invRef = doc(db, 'users', safeUid, 'investments', safeInvId);
+
+  const safeInvested = Math.max(
+    1,
+    Math.min(1000000000, Math.round(investment.investedAmount))
+  );
+  const safeExpectedReturn = Math.max(
+    0,
+    Math.min(1000000000, Math.round(investment.expectedReturnAmount))
+  );
+  const safeRate =
+    typeof investment.annualRatePct === 'number' &&
+    Number.isFinite(investment.annualRatePct)
+      ? Math.max(0, Math.min(1000, Number(investment.annualRatePct.toFixed(2))))
+      : 0;
+
+  const payload: Record<string, unknown> = {
+    uid: safeUid,
+    id: safeInvId,
+    monthId: safeMonthId,
+    name: sanitizeStr(investment.name, 120, 'Inversión mensual'),
+    type: investment.type,
+    investedAmount: safeInvested,
+    expectedReturnAmount: safeExpectedReturn,
+    annualRatePct: safeRate,
+    startDate: investment.startDate,
+    returnDate: investment.returnDate,
+    status: investment.status,
+    institution: investment.institution
+      ? sanitizeStr(investment.institution, 80)
+      : '',
+    notes: investment.notes ? sanitizeStr(investment.notes, 500) : '',
+    createdAtMs: Number(investment.createdAtMs || Date.now()),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(invRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, invPath);
+  }
+}
+
+export async function updateInvestmentDoc(
+  uid: string,
+  investment: InvestmentRecord
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeInvId = sanitizeId(investment.id);
+  const safeMonthId = sanitizeId(investment.monthId);
+  const invPath = `users/${safeUid}/investments/${safeInvId}`;
+  const invRef = doc(db, 'users', safeUid, 'investments', safeInvId);
+
+  const safeInvested = Math.max(
+    1,
+    Math.min(1000000000, Math.round(investment.investedAmount))
+  );
+  const safeExpectedReturn = Math.max(
+    0,
+    Math.min(1000000000, Math.round(investment.expectedReturnAmount))
+  );
+  const safeRate =
+    typeof investment.annualRatePct === 'number' &&
+    Number.isFinite(investment.annualRatePct)
+      ? Math.max(0, Math.min(1000, Number(investment.annualRatePct.toFixed(2))))
+      : 0;
+
+  const payload: Record<string, unknown> = {
+    monthId: safeMonthId,
+    name: sanitizeStr(investment.name, 120, 'Inversión mensual'),
+    type: investment.type,
+    investedAmount: safeInvested,
+    expectedReturnAmount: safeExpectedReturn,
+    annualRatePct: safeRate,
+    startDate: investment.startDate,
+    returnDate: investment.returnDate,
+    status: investment.status,
+    institution: investment.institution
+      ? sanitizeStr(investment.institution, 80)
+      : '',
+    notes: investment.notes ? sanitizeStr(investment.notes, 500) : '',
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await updateDoc(invRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, invPath);
+  }
+}
+
+export async function deleteInvestmentDoc(
+  uid: string,
+  investmentId: string
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const safeInvId = sanitizeId(investmentId);
+  const invPath = `users/${safeUid}/investments/${safeInvId}`;
+  const invRef = doc(db, 'users', safeUid, 'investments', safeInvId);
+
+  try {
+    await deleteDoc(invRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, invPath);
+  }
+}
+
+export function mapStoredInvestments(
+  stored: StoredInvestmentDoc[]
+): InvestmentRecord[] {
+  return [...stored]
+    .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+    .map((item) => ({
+      id: item.id,
+      monthId: item.monthId,
+      name: item.name,
+      type: item.type,
+      investedAmount: Number(item.investedAmount ?? 0),
+      expectedReturnAmount: Number(item.expectedReturnAmount ?? 0),
+      annualRatePct:
+        typeof item.annualRatePct === 'number' && item.annualRatePct > 0
+          ? item.annualRatePct
+          : undefined,
+      startDate: item.startDate,
+      returnDate: item.returnDate,
+      status: item.status,
+      institution:
+        item.institution && item.institution.trim().length > 0
+          ? item.institution
+          : undefined,
+      notes:
+        item.notes && item.notes.trim().length > 0 ? item.notes : undefined,
+      createdAtMs: item.createdAtMs,
+    }));
+}
+
 export function buildUserDatasets(
   defaultBudget: number,
   monthsMap: Record<string, MonthlyBudgetDoc>,
   storedMovements: StoredMovementDoc[]
 ): MonthlyBudgetDataset[] {
-  return EMPTY_MONTH_TEMPLATES.map((tpl) => {
+  return EMPTY_MONTH_TEMPLATES.map((tpl, index) => {
     const savedMonth = monthsMap[tpl.id];
     const monthMovements = storedMovements.filter((m) => m.monthId === tpl.id);
 
@@ -463,17 +654,22 @@ export function buildUserDatasets(
         id: m.id,
         kind: 'income',
         day: m.day,
-        isoDate: m.isoDate || `${tpl.year}-${tpl.id.slice(5)}-${String(m.day).padStart(2, '0')}`,
+        isoDate:
+          m.isoDate ||
+          `${tpl.year}-${tpl.id.slice(5)}-${String(m.day).padStart(2, '0')}`,
         dateLabel: m.dateLabel,
         fullDateLabel: m.fullDateLabel,
         timeLabel: m.timeLabel,
         category: m.category as IncomeRecord['category'],
         concept: m.concept,
-        paymentMethod: (m.paymentMethod || 'Otro') as IncomeRecord['paymentMethod'],
-        notes: m.notes,
+        paymentMethod: (m.paymentMethod ||
+          'Otro') as IncomeRecord['paymentMethod'],
+        notes: m.notes && m.notes.trim().length > 0 ? m.notes : undefined,
         amount: m.amount,
         createdAt: m.createdAtMs,
       }));
+
+    const fallbackBudget = index === 0 ? defaultBudget : 0;
 
     return {
       id: tpl.id,
@@ -481,7 +677,8 @@ export function buildUserDatasets(
       year: tpl.year,
       totalDays: tpl.totalDays,
       currentDay: savedMonth?.currentDay ?? tpl.currentDay,
-      monthlyBudget: savedMonth?.monthlyBudget ?? defaultBudget,
+      monthlyBudget: savedMonth ? savedMonth.monthlyBudget : fallbackBudget,
+      budgetConfirmed: Boolean(savedMonth?.budgetConfirmed),
       expenses,
       incomes,
     };

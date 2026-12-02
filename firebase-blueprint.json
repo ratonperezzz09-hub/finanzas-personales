@@ -95,6 +95,10 @@
           "type": "number",
           "description": "Presupuesto mensual base en COP."
         },
+        "budgetConfirmed": {
+          "type": "boolean",
+          "description": "Indica si el usuario ya confirmó el ingreso mensual para este mes específico."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -232,6 +236,122 @@
         "createdAtMs",
         "createdAt"
       ]
+    },
+    "Investment": {
+      "title": "Investment",
+      "description": "Inversión o ahorro programado mensual registrado por el usuario.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del propietario."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador único de la inversión."
+        },
+        "monthId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Mes asignado de la inversión (ej. 2026-12)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre o meta de la inversión / ahorro programado."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Ahorro programado",
+            "CDT",
+            "Fondo de inversión",
+            "Fiducuenta",
+            "Bolsillo / Alcancía",
+            "Otro"
+          ],
+          "description": "Modalidad de inversión o ahorro."
+        },
+        "investedAmount": {
+          "type": "number",
+          "description": "Capital invertido o ahorrado en COP."
+        },
+        "expectedReturnAmount": {
+          "type": "number",
+          "description": "Valor estimado a ganar (rendimiento neto) en COP."
+        },
+        "annualRatePct": {
+          "type": "number",
+          "description": "Tasa anual estimada opcional en porcentaje."
+        },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Fecha de inicio (YYYY-MM-DD)."
+        },
+        "returnDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Fecha estimada de retorno o vencimiento (YYYY-MM-DD)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Activa", "Finalizada", "Retirada"],
+          "description": "Estado actual de la inversión."
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Entidad bancaria o plataforma opcional."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Notas adicionales opcionales."
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Timestamp numérico en milisegundos para ordenamiento."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de creación."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última actualización."
+        }
+      },
+      "required": [
+        "uid",
+        "id",
+        "monthId",
+        "name",
+        "type",
+        "investedAmount",
+        "expectedReturnAmount",
+        "startDate",
+        "returnDate",
+        "status",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -252,6 +372,12 @@
         "$ref": "#/entities/Movement"
       },
       "description": "Gastos e ingresos privados registrados por cada usuario."
+    },
+    "/users/{userId}/investments/{investmentId}": {
+      "schema": {
+        "$ref": "#/entities/Investment"
+      },
+      "description": "Inversiones mensuales y ahorros programados privados de cada usuario."
     }
   }
 }

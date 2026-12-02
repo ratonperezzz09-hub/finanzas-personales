@@ -3,9 +3,13 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bot,
+  Calendar,
   CheckCircle2,
+  ChevronDown,
+  FileDown,
   Loader2,
   LogOut,
+  PiggyBank,
   Plus,
   Search,
   TrendingUp,
@@ -23,15 +27,19 @@ import { BudgetOnboardingModal } from './components/BudgetOnboardingModal';
 import { DailyExpensesChart } from './components/DailyExpensesChart';
 import { DeleteExpenseModal } from './components/DeleteExpenseModal';
 import { ExpenseDetailScreen } from './components/ExpenseDetailScreen';
+import { InvestmentsScreen } from './components/InvestmentsScreen';
+import { MonthBudgetPromptModal } from './components/MonthBudgetPromptModal';
 import { MovementsScreen } from './components/MovementsScreen';
 import { RecentTransactions } from './components/RecentTransactions';
 import { RegisterExpenseScreen } from './components/RegisterExpenseScreen';
 import { RegisterIncomeScreen } from './components/RegisterIncomeScreen';
+import { ReportsScreen } from './components/ReportsScreen';
 import { TopKpiRow } from './components/TopKpiRow';
 import {
   formatCOP,
   type ExpenseRecord,
   type IncomeRecord,
+  type InvestmentRecord,
   type MonthlyBudgetDataset,
   type MovementRecord,
 } from './data/budgetData';
@@ -39,15 +47,20 @@ import { auth } from './firebase';
 import {
   buildUserDatasets,
   completeUserOnboarding,
+  deleteInvestmentDoc,
   deleteMovementDoc,
   deriveUserDisplayName,
   EMPTY_MONTH_TEMPLATES,
   ensureUserProfile,
+  mapStoredInvestments,
+  persistInvestment,
   persistMonthlyBudget,
   persistMovement,
   subscribeToUserBudgetData,
   updateExpenseMovement,
+  updateInvestmentDoc,
   type MonthlyBudgetDoc,
+  type StoredInvestmentDoc,
   type StoredMovementDoc,
   type UserProfileDoc,
 } from './services/budgetPersistence';
@@ -58,7 +71,9 @@ type AppScreen =
   | 'detalle'
   | 'registrar'
   | 'editar'
-  | 'registrar-ingreso';
+  | 'registrar-ingreso'
+  | 'inversiones'
+  | 'reportes';
 
 function createWelcomeMessage(name: string): ChatMessage {
   return {
@@ -78,12 +93,18 @@ export default function App() {
   const [storedMovements, setStoredMovements] = useState<StoredMovementDoc[]>(
     []
   );
+  const [storedInvestments, setStoredInvestments] = useState<
+    StoredInvestmentDoc[]
+  >([]);
   const [dataReady, setDataReady] = useState(false);
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
   const [selectedMonthId, setSelectedMonthId] = useState<string>(
     EMPTY_MONTH_TEMPLATES[0].id
   );
+  const [pendingMonthPromptId, setPendingMonthPromptId] = useState<
+    string | null
+  >(null);
   const [activeScreen, setActiveScreen] = useState<AppScreen>('dashboard');
   const [returnScreen, setReturnScreen] = useState<'dashboard' | 'movimientos'>(
     'dashboard'
@@ -131,6 +152,8 @@ export default function App() {
         setUserProfile(null);
         setMonthsMap({});
         setStoredMovements([]);
+        setStoredInvestments([]);
+        setPendingMonthPromptId(null);
         setDataReady(false);
         setUserNameOverride(null);
         setAssistantMessages([]);
@@ -157,6 +180,7 @@ export default function App() {
         const resolvedName = pendingName || deriveUserDisplayName(user);
         setUserNameOverride(pendingName || null);
         setSelectedMonthId(EMPTY_MONTH_TEMPLATES[0].id);
+        setPendingMonthPromptId(null);
         setActiveScreen('dashboard');
         setSelectedMovement(null);
         setEditingExpense(null);
@@ -176,9 +200,15 @@ export default function App() {
         let profileLoaded = false;
         let monthsLoaded = false;
         let movementsLoaded = false;
+        let investmentsLoaded = false;
 
         const markReadyIfAllLoaded = () => {
-          if (profileLoaded && monthsLoaded && movementsLoaded) {
+          if (
+            profileLoaded &&
+            monthsLoaded &&
+            movementsLoaded &&
+            investmentsLoaded
+          ) {
             setDataReady(true);
           }
         };
@@ -201,6 +231,11 @@ export default function App() {
             (movements) => {
               setStoredMovements(movements);
               movementsLoaded = true;
+              markReadyIfAllLoaded();
+            },
+            (investmentsList) => {
+              setStoredInvestments(investmentsList);
+              investmentsLoaded = true;
               markReadyIfAllLoaded();
             }
           );
@@ -262,6 +297,37 @@ export default function App() {
     return [...expenseMovements, ...activeDataset.incomes];
   }, [activeDataset]);
 
+  const investments = useMemo<InvestmentRecord[]>(
+    () => mapStoredInvestments(storedInvestments),
+    [storedInvestments]
+  );
+
+  const pendingMonthDataset = useMemo(
+    () =>
+      pendingMonthPromptId
+        ? datasets.find((d) => d.id === pendingMonthPromptId) ?? null
+        : null,
+    [datasets, pendingMonthPromptId]
+  );
+
+  const activeInvestmentsSummary = useMemo(() => {
+    const active = investments.filter((i) => i.status === 'Activa');
+    const totalInvested = active.reduce((s, i) => s + i.investedAmount, 0);
+    const totalExpectedGain = active.reduce(
+      (s, i) => s + i.expectedReturnAmount,
+      0
+    );
+    const nextReturn = [...active].sort((a, b) =>
+      a.returnDate.localeCompare(b.returnDate)
+    )[0];
+    return {
+      count: active.length,
+      totalInvested,
+      totalExpectedGain,
+      nextReturn,
+    };
+  }, [investments]);
+
   const activeUserName =
     userNameOverride ??
     userProfile?.displayName ??
@@ -285,7 +351,7 @@ export default function App() {
     );
   };
 
-  const handleMonthChange = (monthId: string) => {
+  const applyMonthSelection = (monthId: string) => {
     setSelectedMonthId(monthId);
     setSelectedDay(null);
     setSelectedMovement(null);
@@ -295,8 +361,40 @@ export default function App() {
     }
   };
 
+  const handleMonthChange = (monthId: string) => {
+    if (monthId === selectedMonthId) return;
+    const targetDataset = datasets.find((d) => d.id === monthId);
+    if (targetDataset && !targetDataset.budgetConfirmed) {
+      setPendingMonthPromptId(monthId);
+      return;
+    }
+    applyMonthSelection(monthId);
+  };
+
+  const handleConfirmMonthBudgetPrompt = async (
+    dataset: MonthlyBudgetDataset,
+    monthlyIncome: number
+  ) => {
+    if (!authUser) return;
+    await persistMonthlyBudget(authUser.uid, dataset, monthlyIncome);
+    setPendingMonthPromptId(null);
+    applyMonthSelection(dataset.id);
+    setSavedNotice({
+      kind: 'income',
+      message: `Ingreso mensual de ${dataset.monthLabel} configurado en ${formatCOP(
+        monthlyIncome
+      )}.`,
+    });
+  };
+
   const handleNavigate = (
-    screen: 'dashboard' | 'movimientos' | 'registrar' | 'registrar-ingreso'
+    screen:
+      | 'dashboard'
+      | 'movimientos'
+      | 'registrar'
+      | 'registrar-ingreso'
+      | 'inversiones'
+      | 'reportes'
   ) => {
     setActiveScreen(screen);
     if (screen !== 'dashboard') {
@@ -541,6 +639,47 @@ export default function App() {
     });
   };
 
+  const handleSaveInvestment = async (investment: InvestmentRecord) => {
+    if (!authUser) return;
+    try {
+      await persistInvestment(authUser.uid, investment);
+      setSavedNotice({
+        kind: 'income',
+        message: `Inversión registrada: ${investment.name} (${formatCOP(
+          investment.investedAmount
+        )}).`,
+      });
+    } catch (err) {
+      setFatalError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleUpdateInvestment = async (investment: InvestmentRecord) => {
+    if (!authUser) return;
+    try {
+      await updateInvestmentDoc(authUser.uid, investment);
+      setSavedNotice({
+        kind: 'income',
+        message: `Inversión actualizada: ${investment.name}.`,
+      });
+    } catch (err) {
+      setFatalError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleDeleteInvestment = async (investment: InvestmentRecord) => {
+    if (!authUser) return;
+    try {
+      await deleteInvestmentDoc(authUser.uid, investment.id);
+      setSavedNotice({
+        kind: 'expense',
+        message: `Inversión eliminada: ${investment.name}.`,
+      });
+    } catch (err) {
+      setFatalError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
   // Gate 1: Auth loading
   if (!authReady) {
     return (
@@ -603,81 +742,80 @@ export default function App() {
       {/* Top Bar */}
       <header className="w-full max-w-[1220px] mx-auto px-4 sm:px-8 pt-5 pb-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Brand Mark */}
-          <button
-            type="button"
-            onClick={() => handleNavigate('dashboard')}
-            className="flex items-center gap-2.5 shrink-0 cursor-pointer"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#0B1739] text-white flex items-center justify-center shrink-0 shadow-xs">
-              <Wallet
-                className="w-[18px] h-[18px]"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </div>
-            <span className="font-display font-bold text-base sm:text-[17px] text-[#0B1739] whitespace-nowrap tracking-tight">
-              Mi Presupuesto
-            </span>
-          </button>
-
-          {/* Search Input (visible on Dashboard & Movimientos) */}
-          {activeScreen === 'dashboard' || activeScreen === 'movimientos' ? (
-            <div className="relative w-full sm:w-64 md:w-72 order-3 lg:order-2">
-              <Search
-                className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar movimiento..."
-                aria-label="Buscar movimiento o categoría"
-                className="w-full pl-10 pr-9 py-2.5 text-sm bg-white border border-slate-200/80 rounded-full text-[#0B1739] placeholder:text-slate-400 shadow-[0_2px_10px_-4px_rgba(11,23,57,0.06)] focus:outline-none focus:ring-2 focus:ring-[#0B1739]/15"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Limpiar búsqueda"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0B1739] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          ) : null}
-
-          {/* Right Controls: Month Switcher + Authenticated Account Pill */}
-          <div className="flex items-center gap-2.5 order-2 lg:order-3">
-            <div
-              className="inline-flex items-center p-1 bg-white border border-slate-200/90 rounded-full shadow-[0_2px_10px_-4px_rgba(11,23,57,0.05)]"
-              role="group"
-              aria-label="Seleccionar mes"
+          {/* Brand Mark + Primary Nav */}
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleNavigate('dashboard')}
+              className="flex items-center gap-2.5 shrink-0 cursor-pointer"
             >
-              {datasets.map((dataset) => {
-                const isActive = dataset.id === activeDataset.id;
+              <div className="w-9 h-9 rounded-xl bg-[#0B1739] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Wallet
+                  className="w-[18px] h-[18px]"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+              </div>
+              <span className="font-display font-bold text-base sm:text-[17px] text-[#0B1739] whitespace-nowrap tracking-tight">
+                Mi Presupuesto
+              </span>
+            </button>
+
+            <nav
+              aria-label="Secciones principales"
+              className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200/90 rounded-full shadow-[0_2px_10px_-4px_rgba(11,23,57,0.05)] overflow-x-auto max-w-full"
+            >
+              {(
+                [
+                  { id: 'dashboard', label: 'Dashboard' },
+                  { id: 'movimientos', label: 'Movimientos' },
+                  { id: 'inversiones', label: 'Inversiones' },
+                  { id: 'reportes', label: 'Reportes PDF' },
+                ] as const
+              ).map((item) => {
+                const isActive = activeScreen === item.id;
                 return (
                   <button
-                    key={dataset.id}
+                    key={item.id}
                     type="button"
-                    onClick={() => handleMonthChange(dataset.id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    onClick={() => handleNavigate(item.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-slate-100 text-[#0B1739]'
-                        : 'text-slate-500 hover:text-[#0B1739]'
+                        ? 'bg-[#0B1739] text-white'
+                        : 'text-slate-600 hover:text-[#0B1739]'
                     }`}
                   >
-                    <span className="sm:hidden">
-                      {dataset.monthLabel.slice(0, 3)}
-                    </span>
-                    <span className="hidden sm:inline">
-                      {dataset.monthLabel} {dataset.year}
-                    </span>
+                    {item.label}
                   </button>
                 );
               })}
+            </nav>
+          </div>
+
+          {/* Right Controls: 12-Month Switcher + Authenticated Account Pill */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="relative inline-flex items-center bg-white border border-slate-200/90 rounded-full shadow-[0_2px_10px_-4px_rgba(11,23,57,0.05)]">
+              <Calendar
+                className="w-3.5 h-3.5 text-[#5B3DF5] absolute left-3 pointer-events-none"
+                aria-hidden="true"
+              />
+              <select
+                value={activeDataset.id}
+                onChange={(e) => handleMonthChange(e.target.value)}
+                aria-label="Seleccionar mes"
+                className="appearance-none bg-transparent pl-8 pr-7 py-1.5 text-xs font-semibold text-[#0B1739] rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5B3DF5]/20"
+              >
+                {datasets.map((dataset) => (
+                  <option key={dataset.id} value={dataset.id}>
+                    {dataset.monthLabel} {dataset.year}
+                    {!dataset.budgetConfirmed ? ' (Sin configurar)' : ''}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 pointer-events-none"
+                aria-hidden="true"
+              />
             </div>
 
             <div className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1 bg-white border border-slate-200/90 rounded-full shadow-[0_2px_10px_-4px_rgba(11,23,57,0.05)]">
@@ -706,6 +844,36 @@ export default function App() {
             </div>
           </div>
         </div>
+
+        {/* Search Input (visible on Dashboard & Movimientos) */}
+        {(activeScreen === 'dashboard' || activeScreen === 'movimientos') && (
+          <div className="mt-3 flex justify-end">
+            <div className="relative w-full sm:w-72">
+              <Search
+                className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar movimiento o categoría..."
+                aria-label="Buscar movimiento o categoría"
+                className="w-full pl-10 pr-9 py-2 text-sm bg-white border border-slate-200/80 rounded-full text-[#0B1739] placeholder:text-slate-400 shadow-[0_2px_10px_-4px_rgba(11,23,57,0.06)] focus:outline-none focus:ring-2 focus:ring-[#0B1739]/15"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0B1739] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Active Screen Viewport with Smooth Transitions */}
@@ -835,6 +1003,62 @@ export default function App() {
                 onViewAllMovements={() => handleNavigate('movimientos')}
                 searchQuery={searchQuery}
               />
+
+              {/* Compact Dashboard Summary Strip: Inversiones & Reportes PDF */}
+              <section
+                aria-label="Resumen de inversiones y reportes"
+                className="card-mockup p-5 sm:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-[#5B3DF5]/10 text-[#5B3DF5] flex items-center justify-center shrink-0">
+                    <PiggyBank className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-display font-bold text-[#0B1739]">
+                      Inversiones y ahorros programados
+                    </h2>
+                    {activeInvestmentsSummary.count > 0 ? (
+                      <p className="text-xs sm:text-sm text-slate-600 mt-0.5 tabular-cop">
+                        Capital activo:{' '}
+                        <strong className="text-[#0B1739]">
+                          {formatCOP(activeInvestmentsSummary.totalInvested)}
+                        </strong>{' '}
+                        · Ganancia esperada:{' '}
+                        <strong className="text-emerald-700">
+                          +{formatCOP(activeInvestmentsSummary.totalExpectedGain)}
+                        </strong>
+                        {activeInvestmentsSummary.nextReturn
+                          ? ` · Próximo retorno: ${activeInvestmentsSummary.nextReturn.returnDate}`
+                          : ''}
+                      </p>
+                    ) : (
+                      <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        Programa ahorros mensuales, CDT o bolsillos y controla
+                        su fecha de retorno y valor a ganar.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('reportes')}
+                    className="h-10 px-4 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-[#0B1739] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileDown className="w-4 h-4 text-[#5B3DF5]" aria-hidden="true" />
+                    <span>Exportar PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('inversiones')}
+                    className="h-10 px-5 rounded-full bg-[#0B1739] hover:bg-[#142557] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <PiggyBank className="w-4 h-4" aria-hidden="true" />
+                    <span>Gestionar inversiones</span>
+                  </button>
+                </div>
+              </section>
             </motion.div>
           )}
 
@@ -1029,6 +1253,46 @@ export default function App() {
               />
             </motion.div>
           )}
+
+          {/* SCREEN 6: INVERSIONES Y AHORROS PROGRAMADOS */}
+          {activeScreen === 'inversiones' && (
+            <motion.div
+              key="inversiones"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <InvestmentsScreen
+                datasets={datasets}
+                activeMonthId={activeDataset.id}
+                investments={investments}
+                onSaveInvestment={handleSaveInvestment}
+                onUpdateInvestment={handleUpdateInvestment}
+                onDeleteInvestment={handleDeleteInvestment}
+                onBackToDashboard={() => handleNavigate('dashboard')}
+              />
+            </motion.div>
+          )}
+
+          {/* SCREEN 7: REPORTES PDF */}
+          {activeScreen === 'reportes' && (
+            <motion.div
+              key="reportes"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <ReportsScreen
+                userName={activeUserName}
+                datasets={datasets}
+                activeMonthId={activeDataset.id}
+                investments={investments}
+                onBackToDashboard={() => handleNavigate('dashboard')}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
       </main>
 
@@ -1072,6 +1336,14 @@ export default function App() {
         expense={expensePendingDelete}
         onCancel={() => setExpensePendingDelete(null)}
         onConfirm={handleConfirmDeleteExpense}
+      />
+
+      {/* New Month Income Prompt Modal */}
+      <MonthBudgetPromptModal
+        dataset={pendingMonthDataset}
+        suggestedDefaultBudget={userProfile.defaultMonthlyBudget ?? 0}
+        onCancel={() => setPendingMonthPromptId(null)}
+        onConfirm={handleConfirmMonthBudgetPrompt}
       />
     </div>
   );
